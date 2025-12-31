@@ -1,4 +1,4 @@
-use std::{fs, path::PathBuf};
+use std::{fs, io, io::Read, path::PathBuf};
 
 use clap::Parser;
 use scent::{loader::Program, selectors::load_selectors, view::View};
@@ -6,7 +6,7 @@ use scent::{loader::Program, selectors::load_selectors, view::View};
 #[derive(Parser)]
 struct Cli {
     #[arg(value_name = "PATH")]
-    path: PathBuf,
+    path: Option<PathBuf>,
 
     /// Raw bytecode input
     #[arg(long)]
@@ -34,10 +34,25 @@ fn read_hex_file(path: &PathBuf) -> Result<Vec<u8>, String> {
     hex::decode(content).map_err(|e| format!("failed to parse hex: {}", e))
 }
 
+fn read_hex_stdin() -> Result<Vec<u8>, String> {
+    let mut buffer = String::new();
+    io::stdin()
+        .read_to_string(&mut buffer)
+        .map_err(|e| format!("failed to read stdin: {}", e))?;
+
+    let content = buffer.trim().strip_prefix("0x").unwrap_or(buffer.trim());
+    hex::decode(content).map_err(|e| format!("failed to parse hex: {}", e))
+}
+
 fn main() {
     let cli = Cli::parse();
 
-    let bytes = read_hex_file(&cli.path).unwrap_or_else(|e| {
+    let bytes = match &cli.path {
+        Some(path) if path.to_str() == Some("-") => read_hex_stdin(),
+        Some(path) => read_hex_file(path),
+        None => read_hex_stdin(),
+    }
+    .unwrap_or_else(|e| {
         eprintln!("{}", e);
         std::process::exit(1);
     });
