@@ -57,3 +57,15 @@ fn skip_dynamic_invalid_and_raw_references() {
     }
     assert!(!decorated("6003565b00", true).contains("loc_"));
 }
+
+#[test]
+fn separate_only_decorated_blocks() {
+    let code = "600457505b00";
+    let output = decorated(code, false);
+    assert_eq!(output.matches("\n\n").count(), 2);
+    assert!(output.contains("\n\n  0003: 50 POP"));
+    assert!(output.contains("\n\nloc_0004:"));
+    assert!(!output.ends_with("\n\n"));
+    assert!(!decorated(code, true).contains("\n\n"));
+    assert!(!render(code, false).contains("\n\n"));
+}

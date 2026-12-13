@@ -1,6 +1,11 @@
 use std::{collections::HashMap, fmt};
 
-use crate::{blocks::static_jumps, loader::Program, loader::SectionKind, parser::Instruction};
+use crate::{
+    blocks::{Target, control_flow},
+    loader::Program,
+    loader::SectionKind,
+    parser::Instruction,
+};
 
 pub struct View {
     pub lines: Vec<Line>,
@@ -65,8 +70,20 @@ impl View {
                             .or_insert((format!("0x{value:08x}"), signature));
                     }
                 }
+                let mut starts = Vec::new();
                 if decorated && !matches!(section.kind, SectionKind::Raw) {
-                    for (source, target) in static_jumps(instructions) {
+                    for (i, block) in control_flow(instructions).enumerate() {
+                        if i > 0 {
+                            starts.push(block.instructions[0].offset);
+                        }
+                        let Some(jump) = block.jump else { continue };
+                        let Target::Direct {
+                            push: source,
+                            destination: target,
+                        } = jump.target
+                        else {
+                            continue;
+                        };
                         let (name, _) = labels
                             .entry(target)
                             .or_insert_with(|| (format!("loc_{target:04x}"), None));
@@ -74,7 +91,15 @@ impl View {
                     }
                 }
 
+                let mut starts = starts.into_iter().peekable();
                 for instruction in instructions {
+                    if starts.next_if_eq(&instruction.offset).is_some() {
+                        lines.push(Line {
+                            offset: section.start_pc + instruction.offset,
+                            kind: LineKind::Blank,
+                            comment: None,
+                        });
+                    }
                     let comment = if decorated {
                         references
                             .remove(&instruction.offset)
@@ -152,6 +177,9 @@ fn decorate_push_data(data: &[u8], selectors: &HashMap<u32, String>) -> Option<S
 
 impl fmt::Display for Line {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if matches!(self.kind, LineKind::Blank) {
+            return Ok(());
+        }
         if let LineKind::Label(name) = &self.kind {
             write!(f, "{}:", name)?;
 
@@ -167,8 +195,7 @@ impl fmt::Display for Line {
         let content = match &self.kind {
             LineKind::Instruction(instruction) => format!("{}", instruction),
             LineKind::HexDump(bytes) => hex::encode(bytes),
-            LineKind::Blank => String::new(),
-            LineKind::Label(_) => unreachable!(),
+            LineKind::Blank | LineKind::Label(_) => unreachable!(),
         };
 
         write!(f, "{:<20}", content)?;
