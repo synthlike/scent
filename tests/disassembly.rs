@@ -37,11 +37,12 @@ fn decorated(code: &str, raw: bool) -> String {
 fn direct_jumps_share_labels_and_respect_sections() {
     let output = decorated("6003575b5f56f3fe6311223344146009575b00", false);
     assert!(output.contains("→ loc_0003\n"));
-    assert!(output.contains("loc_0003:\n  0003: 5b JUMPDEST"));
+    assert!(output.contains("loc_0003: ; from 0002\n  0003: 5b JUMPDEST"));
     assert!(output.contains("→ 0x11223344\n"));
-    assert!(output.contains("0x11223344: ; foo()"));
+    assert!(output.contains("0x11223344: ; foo() | from 0008"));
     let backward = decorated("5b5f57600056", false);
     assert_eq!(backward.matches("→ loc_0000").count(), 2);
+    assert!(backward.contains("loc_0000: ; from 0002, 0005\n"));
     assert_eq!(backward.matches("loc_0000:").count(), 1);
 }
 
@@ -68,4 +69,11 @@ fn separate_only_decorated_blocks() {
     assert!(!output.ends_with("\n\n"));
     assert!(!decorated(code, true).contains("\n\n"));
     assert!(!render(code, false).contains("\n\n"));
+}
+
+#[test]
+fn incoming_offsets_are_local_to_each_section() {
+    let output = decorated("5b5f56f3fe5b600056", false);
+    assert!(output.contains(".init:\nloc_0000: ; from 0002\n"));
+    assert!(output.contains(".runtime:\nloc_0000: ; from 0003\n"));
 }

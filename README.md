@@ -87,7 +87,7 @@ $ scent contract.bin
 Additionally, the `--raw` flag can be passed to disable all analysis, or `--runtime` to disable sections analysis while still labeling jump destinations for external functions.
 
 `PUSH` instructions can be decorated with relevant information using `--decorated` flag.  
-`--decorated` labels direct jumps when a PUSH immediately before JUMP or JUMPI points to a JUMPDEST in the same section. Dynamic jumps are left unresolved. Raw mode skips jump analysis.
+`--decorated` labels direct jumps when a PUSH immediately before JUMP or JUMPI points to a JUMPDEST in the same section. Blank lines separate basic blocks. Each target label lists the offsets of incoming JUMP and JUMPI instructions in bytecode order. Dynamic jumps are left unresolved. Raw mode skips jump analysis.
 
 Omit the path or use `-` to read hex from stdin.
 
@@ -96,7 +96,8 @@ $ echo 6003565b00 | scent --decorated
 .runtime:
   0000: 60 PUSH1 0x03       ; → loc_0003
   0002: 56 JUMP
-loc_0003:
+
+loc_0003: ; from 0002
   0003: 5b JUMPDEST
   0004: 00 STOP
 ```
@@ -112,6 +113,7 @@ $ scent contract.bin --selectors selectors.json
   0024: 14 EQ
   0025: 61 PUSH2 0x0059     ; → 0x20965255
   0028: 57 JUMPI
+
   0029: 80 DUP1
   002a: 63 PUSH4 0x3bfd7fd3 ; incrementValue()
   002f: 14 EQ
@@ -119,15 +121,18 @@ $ scent contract.bin --selectors selectors.json
   0033: 57 JUMPI
   0034: 80 DUP1
 ; ...
-0x20965255: ; getValue()
+
+0x20965255: ; getValue() | from 0028
   0059: 5b JUMPDEST
   005a: 61 PUSH2 0x0061
   005d: 61 PUSH2 0x00c5     ; → loc_00c5
   0060: 56 JUMP
+
   0061: 5b JUMPDEST
 ; ...
   0076: f3 RETURN
-0x3bfd7fd3: ; incrementValue()
+
+0x3bfd7fd3: ; incrementValue() | from 0033
   0077: 5b JUMPDEST
   0078: 61 PUSH2 0x007f
   007b: 61 PUSH2 0x00cd     ; → loc_00cd

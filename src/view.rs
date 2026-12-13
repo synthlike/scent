@@ -71,6 +71,7 @@ impl View {
                     }
                 }
                 let mut starts = Vec::new();
+                let mut incoming = HashMap::<usize, Vec<String>>::new();
                 if decorated && !matches!(section.kind, SectionKind::Raw) {
                     for (i, block) in control_flow(instructions).enumerate() {
                         if i > 0 {
@@ -87,6 +88,10 @@ impl View {
                         let (name, _) = labels
                             .entry(target)
                             .or_insert_with(|| (format!("loc_{target:04x}"), None));
+                        incoming
+                            .entry(target)
+                            .or_default()
+                            .push(format!("{:04x}", jump.offset));
                         references.insert(source, format!("→ {name}"));
                     }
                 }
@@ -110,10 +115,19 @@ impl View {
 
                     if instruction.opcode == 0x5b {
                         if let Some((name, signature)) = labels.remove(&instruction.offset) {
+                            let comment = match (signature, incoming.remove(&instruction.offset)) {
+                                (Some(signature), Some(sources)) => {
+                                    Some(format!("{signature} | from {}", sources.join(", ")))
+                                }
+                                (None, Some(sources)) => {
+                                    Some(format!("from {}", sources.join(", ")))
+                                }
+                                (signature, None) => signature,
+                            };
                             lines.push(Line {
                                 offset: section.start_pc + instruction.offset,
                                 kind: LineKind::Label(name),
-                                comment: signature,
+                                comment,
                             });
                         }
                     }
