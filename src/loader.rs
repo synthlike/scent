@@ -40,14 +40,14 @@ impl Program {
 
         let mut sections = Vec::new();
 
-        let metadata_split_offset = Self::detect_metadata_split(&bytes);
+        let metadata_split_offset = Self::detect_metadata_split(bytes);
 
         let code_bytes = &bytes[0..metadata_split_offset];
 
         let runtime_split_offset = if runtime {
             0 // no init in runtime mode, we assume runtime starts at 0 offset
         } else {
-            Self::detect_runtime_split(&code_bytes)
+            Self::detect_runtime_split(code_bytes)
         };
 
         if runtime_split_offset > 0 {
@@ -122,7 +122,7 @@ impl Program {
         if metadata_length >= 2 {
             let first = bytes[metadata_start];
             let second = bytes[metadata_start + 1];
-            if first == 0xa2 && (second >= 0x64 && second <= 0x66) {
+            if first == 0xa2 && (0x64..=0x66).contains(&second) {
                 return metadata_start;
             }
         }

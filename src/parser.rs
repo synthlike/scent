@@ -34,7 +34,7 @@ pub fn parse_bytecode(bytes: &[u8]) -> Vec<Instruction> {
         i += 1;
 
         // push1 = 0x60, push32 = 0x7F
-        let data = if opcode >= 0x60 && opcode <= 0x7F {
+        let data = if (0x60..=0x7F).contains(&opcode) {
             let push_size = (opcode - 0x5F) as usize;
             let mut push_data = Vec::new();
 

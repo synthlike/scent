@@ -30,6 +30,12 @@ impl Analysis {
     }
 }
 
+impl Default for Analysis {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 #[derive(PartialEq)]
 pub struct FunctionSelector {
     pub offset: usize,
@@ -42,7 +48,7 @@ impl fmt::Debug for FunctionSelector {
             f,
             "Selector {{ offset: {}, selector: 0x{} }}",
             self.offset,
-            hex::encode(&self.selector),
+            hex::encode(self.selector),
         )
     }
 }
@@ -84,7 +90,7 @@ impl fmt::Debug for Function {
         write!(
             f,
             "Function {{ selector: 0x{}, start: 0x{:04x}, end: 0x{:04x} }}",
-            hex::encode(&self.selector),
+            hex::encode(self.selector),
             self.start,
             self.end,
         )
@@ -137,7 +143,7 @@ impl fmt::Debug for FunctionEntrypoint {
         write!(
             f,
             "Function {{ selector: 0x{}, offset: 0x{:04x} }}",
-            hex::encode(&self.selector),
+            hex::encode(self.selector),
             self.offset,
         )
     }

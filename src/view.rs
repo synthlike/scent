@@ -127,23 +127,21 @@ impl View {
                         None
                     };
 
-                    if instruction.opcode == 0x5b {
-                        if let Some((name, signature)) = labels.remove(&instruction.offset) {
-                            let comment = match (signature, incoming.remove(&instruction.offset)) {
-                                (Some(signature), Some(sources)) => {
-                                    Some(format!("{signature} | from {}", sources.join(", ")))
-                                }
-                                (None, Some(sources)) => {
-                                    Some(format!("from {}", sources.join(", ")))
-                                }
-                                (signature, None) => signature,
-                            };
-                            lines.push(Line {
-                                offset: section.start_pc + instruction.offset,
-                                kind: LineKind::Label(name),
-                                comment,
-                            });
-                        }
+                    if instruction.opcode == 0x5b
+                        && let Some((name, signature)) = labels.remove(&instruction.offset)
+                    {
+                        let comment = match (signature, incoming.remove(&instruction.offset)) {
+                            (Some(signature), Some(sources)) => {
+                                Some(format!("{signature} | from {}", sources.join(", ")))
+                            }
+                            (None, Some(sources)) => Some(format!("from {}", sources.join(", "))),
+                            (signature, None) => signature,
+                        };
+                        lines.push(Line {
+                            offset: section.start_pc + instruction.offset,
+                            kind: LineKind::Label(name),
+                            comment,
+                        });
                     }
 
                     lines.push(Line {
@@ -208,17 +206,17 @@ fn decorate_push_data(data: &[u8], selectors: &HashMap<u32, String>) -> Option<S
         let val = u32::from_be_bytes([data[0], data[1], data[2], data[3]]);
 
         if let Some(selector) = selectors.get(&val) {
-            return Some(format!("{}", selector));
+            return Some(selector.to_string());
         }
     }
 
     // if data is longer than two bytes and is purely printable characters we assume it's string
-    if data.len() > 2 && data.iter().all(|&b| b >= 0x20 && b <= 0x7e) {
+    if data.len() > 2 && data.iter().all(|&b| (0x20..=0x7e).contains(&b)) {
         let text = str::from_utf8(data).unwrap_or("");
         return Some(format!("{:?}", text));
     }
 
-    return None;
+    None
 }
 
 impl fmt::Display for Line {
