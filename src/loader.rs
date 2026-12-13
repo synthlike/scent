@@ -115,9 +115,11 @@ impl Program {
         let metadata_length =
             u16::from_be_bytes([bytes[bytes.len() - 2], bytes[bytes.len() - 1]]) as usize;
 
-        let metadata_start = bytes.len() - metadata_length - 2; // 2 is the size of metadata length
+        let Some(metadata_start) = bytes.len().checked_sub(metadata_length + 2) else {
+            return bytes.len();
+        };
 
-        if metadata_start + 1 < bytes.len() {
+        if metadata_length >= 2 {
             let first = bytes[metadata_start];
             let second = bytes[metadata_start + 1];
             if first == 0xa2 && (second >= 0x64 && second <= 0x66) {
