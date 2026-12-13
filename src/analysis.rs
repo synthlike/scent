@@ -1,3 +1,5 @@
+pub mod annotations;
+
 use std::fmt;
 
 use crate::parser::Instruction;

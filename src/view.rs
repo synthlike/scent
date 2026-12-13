@@ -1,11 +1,10 @@
 use std::{collections::HashMap, fmt};
 
 use crate::{
-    blocks::{Target, control_flow, internal_call},
+    analysis::annotations::{Annotations, Expression},
     loader::Program,
     loader::SectionKind,
     parser::Instruction,
-    stack::{Stack, Value},
 };
 
 pub struct View {
@@ -74,50 +73,22 @@ impl View {
                 let mut starts = Vec::new();
                 let mut incoming = HashMap::<usize, Vec<String>>::new();
                 if decorated && !matches!(section.kind, SectionKind::Raw) {
-                    let graph: Vec<_> = control_flow(instructions).collect();
-                    let mut calls = HashMap::new();
-                    for pair in graph.windows(2) {
-                        if let Some((push, ret, target)) = internal_call(&pair[0], &pair[1]) {
-                            let Ok(index) =
-                                graph.binary_search_by_key(&target, |b| b.instructions[0].offset)
-                            else {
-                                continue;
-                            };
-                            if graph[index].jump.is_none() && graph[index].fallthrough.is_none() {
-                                continue;
-                            }
+                    let facts = Annotations::analyze(instructions);
+                    starts = facts.block_starts;
+                    for (offset, expression) in facts.expressions {
+                        references.insert(offset, expression_note(expression, &selectors));
+                    }
+                    for jump in &facts.jumps {
+                        if jump.continuation.is_some() {
+                            let target = jump.destination;
                             labels
                                 .entry(target)
                                 .or_insert_with(|| (format!("sub_{target:04x}"), None));
-                            calls.insert(pair[0].instructions.last().unwrap().offset, (push, ret));
                         }
                     }
-                    let mut stack = Stack::default();
-                    for (i, block) in graph.into_iter().enumerate() {
-                        // Only carry values through unambiguous fallthroughs.
-                        if block.instructions[0].opcode == 0x5b {
-                            stack = Stack::default();
-                        }
-                        for inst in block.instructions {
-                            stack.step(inst);
-                            if let Some(note) = selector_note(inst, stack.peek(0), &selectors) {
-                                references.insert(inst.offset, note);
-                            }
-                        }
-                        if block.fallthrough.is_none() {
-                            stack = Stack::default();
-                        }
-                        if i > 0 {
-                            starts.push(block.instructions[0].offset);
-                        }
-                        let Some(jump) = block.jump else { continue };
-                        let Target::Direct {
-                            push: source,
-                            destination: target,
-                        } = jump.target
-                        else {
-                            continue;
-                        };
+                    for jump in facts.jumps {
+                        let source = jump.push;
+                        let target = jump.destination;
                         let (name, _) = labels
                             .entry(target)
                             .or_insert_with(|| (format!("loc_{target:04x}"), None));
@@ -125,20 +96,21 @@ impl View {
                             .entry(target)
                             .or_default()
                             .push(format!("{:04x}", jump.offset));
-                        if let Some((push, ret)) = calls.get(&jump.offset) {
+                        if let Some(ret) = jump.continuation {
+                            let destination = ret.destination;
                             references.insert(source, format!("call → {name}"));
                             let note = format!("returns from {name}");
                             let (label, _) = labels
-                                .entry(*ret)
-                                .or_insert_with(|| (format!("loc_{ret:04x}"), Some(note)));
-                            references.insert(*push, format!("return → {label}"));
+                                .entry(destination)
+                                .or_insert_with(|| (format!("loc_{destination:04x}"), Some(note)));
+                            references.insert(ret.push, format!("return → {label}"));
                         } else {
                             references.insert(source, format!("→ {name}"));
                         }
                     }
                 }
 
-                let mut starts = starts.into_iter().peekable();
+                let mut starts = starts.into_iter().skip(1).peekable();
                 for instruction in instructions {
                     if starts.next_if_eq(&instruction.offset).is_some() {
                         lines.push(Line {
@@ -193,14 +165,10 @@ impl View {
     }
 }
 
-fn selector_note(
-    inst: &Instruction,
-    value: Value,
-    selectors: &HashMap<u32, String>,
-) -> Option<String> {
-    match (inst.opcode, value) {
-        (0x1c, Value::Selector) => Some("msg.sig".into()),
-        (0x14, Value::SelectorEquals(id)) => {
+fn expression_note(expression: Expression, selectors: &HashMap<u32, String>) -> String {
+    match expression {
+        Expression::Selector => "msg.sig".into(),
+        Expression::SelectorEquals(id) => {
             let name = selectors.get(&id).map_or_else(
                 || format!("0x{id:08x}"),
                 |signature| {
@@ -210,9 +178,8 @@ fn selector_note(
                     format!("{name}.selector")
                 },
             );
-            Some(format!("msg.sig == {name}"))
+            format!("msg.sig == {name}")
         }
-        _ => None,
     }
 }
 
