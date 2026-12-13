@@ -1,6 +1,6 @@
 # scent
 
-A command-line EVM disassembler. Give it hex bytecode and get a listing with byte offsets, opcodes and operands. Add `--decorated` to follow jumps, spot internal calls and read function selector checks.
+An EVM disassembler and Rust library for bytecode analysis. Give it hex bytecode and get a listing with byte offsets, opcodes and operands. Add `--decorated` to follow jumps, spot internal calls and read function selector checks.
 
 ```sh
 echo 0x5f3560e01c80638381f58a14601057005b00 | scent --decorated
@@ -32,7 +32,7 @@ The comparison at `000b` checks the first four bytes of calldata. On a match, `J
 With [Rust and Cargo](https://rustup.rs/) installed, build from the repository root.
 
 ```sh
-git clone https://github.com/synthlike/scent.git
+git clone --branch v0.4.0 https://github.com/synthlike/scent.git
 cd scent
 cargo install --locked --path .
 scent --version
@@ -100,13 +100,42 @@ loc_0067: ; returns from sub_0090
 
 Here the first PUSH points to the instruction immediately after the jump. The second points to a different `JUMPDEST`. This is a common Solidity internal call pattern. The return label is a prediction, and the callee may never return.
 
-Direct jump references require a PUSH immediately before `JUMP` or `JUMPI` and a valid `JUMPDEST` in the same section. Dynamic targets remain unresolved. The analysis tracks up to 32 stack values across direct jumps and fallthroughs. At a join it keeps only values that agree across known incoming paths.
+Direct jump references require a PUSH immediately before `JUMP` or `JUMPI` and a valid `JUMPDEST` in the same section. The text view leaves dynamic targets unresolved. The analysis tracks up to 32 stack values across direct jumps and fallthroughs. At a join it keeps only values that agree across known incoming paths.
 
 ## Rust library
 
-The CLI and downstream tools use the same instruction decoder, block graph and abstract stack. For a path-sensitive analysis, build blocks with `blocks::control_flow` and call `analysis::walk::walk` at a block start. The callback sees the stack before each instruction. Check the returned coverage for unresolved jumps and the traversal limit.
+Add the tagged release to your `Cargo.toml`.
 
-Use **scent** to inspect instructions and control flow, **sift** to extract signatures from Solidity, and **skim** to group storage reads and writes by entrypoint.
+```toml
+[dependencies]
+scent = { git = "https://github.com/synthlike/scent.git", tag = "v0.4.0" }
+```
+
+The example below follows control flow from offset zero and inspects the stack immediately before each SLOAD. The bytecode pushes slot 7, reads it and stops.
+
+```rust
+use scent::{analysis::walk::walk, blocks::control_flow, parser::parse_bytecode};
+
+fn main() {
+    let code = parse_bytecode(&[0x60, 0x07, 0x54, 0x00]);
+    let graph: Vec<_> = control_flow(&code).collect();
+    let coverage = walk(&graph, 0, |inst, stack| {
+        if inst.opcode == 0x54 {
+            println!("SLOAD at {:#x}, slot {:?}", inst.offset, stack.peek(0).as_usize());
+        }
+    }).expect("entry must be a block start");
+
+    assert!(coverage.unresolved_jumps.is_empty());
+    assert!(!coverage.truncated);
+}
+```
+
+The walker explores both conditional branches and follows computed jump destinations when the stack provides a constant. It retains the top 32 values between blocks and stops after 8,192 distinct block and stack combinations. Check `unresolved_jumps` and `truncated` before interpreting the results. A slot can be wider than `usize`. Use `stack::Value::Constant` to access all 32 bytes.
+
+## Related tools
+
+- **sift** extracts candidate signatures from Solidity. Use `sift --json Contract.sol` to generate input for `--selectors`.
+- **skim** uses the Rust library to group storage reads and writes by function entrypoint.
 
 ## License
 
