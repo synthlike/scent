@@ -1,5 +1,6 @@
 pub mod annotations;
 mod flow;
+pub mod walk;
 
 use std::fmt;
 

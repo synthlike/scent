@@ -1,6 +1,6 @@
 use crate::parser::Instruction;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Value {
     Unknown,
     Constant([u8; 32]),
@@ -31,7 +31,7 @@ impl Value {
 }
 
 /// Known suffix of the stack. Values below it are unknown at block entry.
-#[derive(Clone, Default)]
+#[derive(Clone, Default, PartialEq, Eq, Hash)]
 pub struct Stack(Vec<Value>);
 
 impl Stack {
@@ -113,6 +113,23 @@ impl Stack {
                 Constant(a) => Constant(a.map(|b| !b)),
                 _ => Unknown,
             },
+            // Preserve deeper values (including return PCs) even when
+            // the result of an instruction cannot be evaluated.
+            0x02 | 0x04..=0x07 | 0x0a..=0x0b | 0x12..=0x13 | 0x1a..=0x1b | 0x1d | 0x20 => {
+                self.pop();
+                self.pop();
+                Unknown
+            }
+            0x30 | 0x32..=0x33 | 0x38 | 0x3a | 0x3d | 0x41..=0x48 | 0x4a | 0x58..=0x5a => Unknown,
+            0x31 | 0x3b | 0x3f | 0x40 | 0x49 | 0x51 | 0x54 | 0x5c => {
+                self.pop();
+                Unknown
+            }
+            0x52 | 0x53 | 0x55 | 0x5d => {
+                self.pop();
+                self.pop();
+                return;
+            }
             _ => {
                 self.0.clear();
                 return;
