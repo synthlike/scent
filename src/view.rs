@@ -1,7 +1,7 @@
 use std::{collections::HashMap, fmt};
 
 use crate::{
-    blocks::{Target, control_flow},
+    blocks::{Target, control_flow, internal_call},
     loader::Program,
     loader::SectionKind,
     parser::Instruction,
@@ -73,7 +73,25 @@ impl View {
                 let mut starts = Vec::new();
                 let mut incoming = HashMap::<usize, Vec<String>>::new();
                 if decorated && !matches!(section.kind, SectionKind::Raw) {
-                    for (i, block) in control_flow(instructions).enumerate() {
+                    let graph: Vec<_> = control_flow(instructions).collect();
+                    let mut calls = HashMap::new();
+                    for pair in graph.windows(2) {
+                        if let Some((push, ret, target)) = internal_call(&pair[0], &pair[1]) {
+                            let Ok(index) =
+                                graph.binary_search_by_key(&target, |b| b.instructions[0].offset)
+                            else {
+                                continue;
+                            };
+                            if graph[index].jump.is_none() && graph[index].fallthrough.is_none() {
+                                continue;
+                            }
+                            labels
+                                .entry(target)
+                                .or_insert_with(|| (format!("sub_{target:04x}"), None));
+                            calls.insert(pair[0].instructions.last().unwrap().offset, (push, ret));
+                        }
+                    }
+                    for (i, block) in graph.into_iter().enumerate() {
                         if i > 0 {
                             starts.push(block.instructions[0].offset);
                         }
@@ -92,7 +110,16 @@ impl View {
                             .entry(target)
                             .or_default()
                             .push(format!("{:04x}", jump.offset));
-                        references.insert(source, format!("→ {name}"));
+                        if let Some((push, ret)) = calls.get(&jump.offset) {
+                            references.insert(source, format!("call → {name}"));
+                            let note = format!("returns from {name}");
+                            let (label, _) = labels
+                                .entry(*ret)
+                                .or_insert_with(|| (format!("loc_{ret:04x}"), Some(note)));
+                            references.insert(*push, format!("return → {label}"));
+                        } else {
+                            references.insert(source, format!("→ {name}"));
+                        }
                     }
                 }
 

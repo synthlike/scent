@@ -95,6 +95,35 @@ pub fn static_jumps(code: &[Instruction]) -> impl Iterator<Item = (usize, usize)
     })
 }
 
+/// Solidity commonly pushes a continuation and a callee before JUMP.
+/// The continuation is a candidate, since the callee may never return.
+pub fn internal_call(block: &Block<'_>, next: &Block<'_>) -> Option<(usize, usize, usize)> {
+    let jump = block.jump.as_ref()?;
+    let Target::Direct { destination, .. } = jump.target else {
+        return None;
+    };
+    let [.., ret, callee, _] = block.instructions else {
+        return None;
+    };
+    let continuation = next.instructions.first()?;
+    if jump.conditional
+        || continuation.opcode != 0x5b
+        || continuation.offset != jump.offset + 1
+        || destination == continuation.offset
+        || !matches!(ret.opcode, 0x5f..=0x7f)
+    {
+        return None;
+    }
+    let mut stack = crate::stack::Stack::default();
+    stack.step(ret);
+    stack.step(callee);
+    (stack.peek(1).as_usize()? == continuation.offset).then_some((
+        ret.offset,
+        continuation.offset,
+        destination,
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

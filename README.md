@@ -87,7 +87,9 @@ $ scent contract.bin
 Additionally, the `--raw` flag can be passed to disable all analysis, or `--runtime` to disable sections analysis while still labeling jump destinations for external functions.
 
 `PUSH` instructions can be decorated with relevant information using `--decorated` flag.  
-`--decorated` labels direct jumps when a PUSH immediately before JUMP or JUMPI points to a JUMPDEST in the same section. Blank lines separate basic blocks. Each target label lists the offsets of incoming JUMP and JUMPI instructions in bytecode order. Dynamic jumps are left unresolved. Raw mode skips jump analysis.
+`--decorated` labels direct jumps when a PUSH immediately before JUMP or JUMPI points to a JUMPDEST in the same section. Blank lines separate basic blocks. Each target label lists the offsets of incoming JUMP and JUMPI instructions in bytecode order. Dynamic jumps are left unresolved.
+
+The call heuristic recognizes two consecutive pushes followed by JUMP when the first push points to the JUMPDEST immediately after the jump and the second points to a different JUMPDEST. Targets whose first block halts execution are excluded. Return labels indicate likely continuations. The analysis does not verify that the callee returns. Raw mode skips jump analysis.
 
 Omit the path or use `-` to read hex from stdin.
 
@@ -124,19 +126,22 @@ $ scent contract.bin --selectors selectors.json
 
 0x20965255: ; getValue() | from 0028
   0059: 5b JUMPDEST
-  005a: 61 PUSH2 0x0061
-  005d: 61 PUSH2 0x00c5     ; → loc_00c5
+  005a: 61 PUSH2 0x0061     ; return → loc_0061
+  005d: 61 PUSH2 0x00c5     ; call → sub_00c5
   0060: 56 JUMP
 
+loc_0061: ; returns from sub_00c5
   0061: 5b JUMPDEST
 ; ...
   0076: f3 RETURN
 
 0x3bfd7fd3: ; incrementValue() | from 0033
   0077: 5b JUMPDEST
-  0078: 61 PUSH2 0x007f
-  007b: 61 PUSH2 0x00cd     ; → loc_00cd
+  0078: 61 PUSH2 0x007f     ; return → loc_007f
+  007b: 61 PUSH2 0x00cd     ; call → sub_00cd
   007e: 56 JUMP
+
+loc_007f: ; returns from sub_00cd
   007f: 5b JUMPDEST
   0080: 00 STOP
 ```

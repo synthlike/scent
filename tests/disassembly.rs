@@ -77,3 +77,28 @@ fn incoming_offsets_are_local_to_each_section() {
     assert!(output.contains(".init:\nloc_0000: ; from 0002\n"));
     assert!(output.contains(".runtime:\nloc_0000: ; from 0003\n"));
 }
+
+#[test]
+fn internal_calls_require_a_distinct_valid_continuation() {
+    let code = "60056007565b005b56";
+    let output = decorated(code, false);
+    for expected in [
+        "return → loc_0005",
+        "call → sub_0007",
+        "loc_0005: ; returns from sub_0007",
+        "sub_0007: ; from 0004",
+    ] {
+        assert!(output.contains(expected), "{output}");
+    }
+    assert!(!render(code, false).contains("sub_"));
+    for other in [
+        "60056007575b005b56",
+        "60066007565b005b56",
+        "60056005565b00",
+        "600560075600005b56",
+        "60056009565b005b56",
+        "60056007565b005bfd",
+    ] {
+        assert!(!decorated(other, false).contains("call →"));
+    }
+}
