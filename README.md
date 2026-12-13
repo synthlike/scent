@@ -100,7 +100,7 @@ loc_0067: ; returns from sub_0090
 
 Here the first PUSH points to the instruction immediately after the jump. The second points to a different `JUMPDEST`. This is a common Solidity internal call pattern. The return label is a prediction, and the callee may never return.
 
-Direct jump references require a PUSH immediately before `JUMP` or `JUMPI` and a valid `JUMPDEST` in the same section. Dynamic targets remain unresolved. Selector analysis follows conditional fallthroughs and resets at jump destinations.
+Direct jump references require a PUSH immediately before `JUMP` or `JUMPI` and a valid `JUMPDEST` in the same section. Dynamic targets remain unresolved. The analysis tracks up to 32 stack values across direct jumps and fallthroughs. At a join it keeps only values that agree across known incoming paths.
 
 ## License
 

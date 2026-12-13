@@ -31,10 +31,32 @@ impl Value {
 }
 
 /// Known suffix of the stack. Values below it are unknown at block entry.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Stack(Vec<Value>);
 
 impl Stack {
+    /// Bound memory per block while retaining all DUP and SWAP operands.
+    pub(crate) fn retain_suffix(&mut self) {
+        const LIMIT: usize = 32;
+        if self.0.len() > LIMIT {
+            self.0 = self.0.split_off(self.0.len() - LIMIT);
+        }
+    }
+
+    /// Merge known suffixes from the top. A join can only discard facts.
+    pub(crate) fn merge(&mut self, incoming: &Self) -> bool {
+        let drop_count = self.0.len().saturating_sub(incoming.0.len());
+        self.0.drain(..drop_count);
+        let mut changed = drop_count != 0;
+        for (slot, other) in self.0.iter_mut().rev().zip(incoming.0.iter().rev()) {
+            if *slot != Value::Unknown && slot != other {
+                *slot = Value::Unknown;
+                changed = true;
+            }
+        }
+        changed
+    }
+
     pub fn peek(&self, depth: usize) -> Value {
         self.0
             .iter()
@@ -65,6 +87,7 @@ impl Stack {
                 self.0.swap(top, top - depth);
                 return;
             }
+            0x5b => return,
             0x50 | 0x56 => {
                 self.pop();
                 return;

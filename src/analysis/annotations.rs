@@ -1,7 +1,7 @@
 use crate::{
     blocks::{Block, Target, control_flow, internal_call},
     parser::Instruction,
-    stack::{Stack, Value},
+    stack::Value,
 };
 
 #[derive(Debug, PartialEq, Eq)]
@@ -46,12 +46,9 @@ impl Annotations {
     pub fn analyze(code: &[Instruction]) -> Self {
         let graph: Vec<_> = control_flow(code).collect();
         let mut facts = Self::default();
-        let mut stack = Stack::default();
-        for (index, block) in graph.iter().enumerate() {
+        let states = super::flow::entry_stacks(&graph);
+        for (index, (block, mut stack)) in graph.iter().zip(states).enumerate() {
             facts.block_starts.push(block.instructions[0].offset);
-            if block.instructions[0].opcode == 0x5b {
-                stack = Stack::default();
-            }
             for inst in block.instructions {
                 stack.step(inst);
                 let expr = match (inst.opcode, stack.peek(0)) {
@@ -60,9 +57,6 @@ impl Annotations {
                     _ => continue,
                 };
                 facts.expressions.push((inst.offset, expr));
-            }
-            if block.fallthrough.is_none() {
-                stack = Stack::default();
             }
             let Some(jump) = &block.jump else { continue };
             let Target::Direct { push, destination } = jump.target else {

@@ -121,9 +121,20 @@ fn reject_unrelated_shifts_and_ambiguous_stack_state() {
         "5f3560df1c",
         "5f60e01c",
         "3560e01c",
-        "5f355b60e01c",
+        "5f3534600857505f5b60e01c",
         "5f350060e01c",
     ] {
         assert!(!decorated(code, false).contains("msg.sig"), "{code}");
+    }
+}
+
+#[test]
+fn propagate_selector_inputs_across_known_edges() {
+    for code in [
+        "5f355b60e01c",
+        "5f356005565b60e01c",
+        "5f353460085780505b60e01c",
+    ] {
+        assert!(decorated(code, false).contains("; msg.sig\n"), "{code}");
     }
 }
