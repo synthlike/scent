@@ -102,6 +102,12 @@ Here the first PUSH points to the instruction immediately after the jump. The se
 
 Direct jump references require a PUSH immediately before `JUMP` or `JUMPI` and a valid `JUMPDEST` in the same section. Dynamic targets remain unresolved. The analysis tracks up to 32 stack values across direct jumps and fallthroughs. At a join it keeps only values that agree across known incoming paths.
 
+## Rust library
+
+The CLI and downstream tools use the same instruction decoder, block graph and abstract stack. For a path-sensitive analysis, build blocks with `blocks::control_flow` and call `analysis::walk::walk` at a block start. The callback sees the stack before each instruction. Check the returned coverage for unresolved jumps and the traversal limit.
+
+Use **scent** to inspect instructions and control flow, **sift** to extract signatures from Solidity, and **skim** to group storage reads and writes by entrypoint.
+
 ## License
 
 [MIT](LICENSE)
