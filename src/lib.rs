@@ -3,4 +3,5 @@ pub mod blocks;
 pub mod loader;
 pub mod parser;
 pub mod selectors;
+pub mod stack;
 pub mod view;
