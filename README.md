@@ -134,8 +134,16 @@ The walker explores both conditional branches and follows computed jump destinat
 
 ## Related tools
 
-- **sift** extracts candidate signatures from Solidity. Use `sift --json Contract.sol` to generate input for `--selectors`.
-- **skim** uses the Rust library to group storage reads and writes by function entrypoint.
+- [sift](https://github.com/synthlike/sift) extracts candidate signatures from Solidity. Use `sift --json Contract.sol` to generate input for `--selectors`.
+- [skim](https://github.com/synthlike/skim) uses the Rust library to group storage reads and writes by function entrypoint.
+
+## Development
+
+```sh
+cargo fmt --check
+cargo clippy --all-targets -- -D warnings
+cargo test --locked
+```
 
 ## License
 
