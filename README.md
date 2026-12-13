@@ -5,7 +5,7 @@ scent is an EVM disassembler.
 Its main capability is parsing bytecode into opcodes.  
 The disassembly view can be 'decorated' to provide additional information, such as annotating function selectors.
 
-It can also detect `.init`/`.code`/`.metadata` pseudo-sections of the binary using simple Solidity-targeted heuristics.
+It can also detect `.init`/`.runtime`/`.metadata` pseudo-sections of the binary using simple Solidity-targeted heuristics.
 
 Future plans include:
 - loading functions selectors from SQLite database
@@ -25,7 +25,7 @@ The binary will be located at `./target/release/scent`.
 
 ## Usage
 
-By default, scent analyzes the bytecode and adds `.init`/`.code`/`.metadata` labels to help distinguish binary pseudo-sections.
+By default, scent analyzes the bytecode and adds `.init`/`.runtime`/`.metadata` labels to help distinguish binary pseudo-sections.
 It also labels `JUMPDEST` instructions based on detected function selectors.
 
 ```bash
@@ -87,28 +87,42 @@ $ scent contract.bin
 Additionally, the `--raw` flag can be passed to disable all analysis, or `--runtime` to disable sections analysis while still labeling jump destinations for external functions.
 
 `PUSH` instructions can be decorated with relevant information using `--decorated` flag.  
-Currently, only function selector decoration is supported.  
+`--decorated` labels direct jumps when a PUSH immediately before JUMP or JUMPI points to a JUMPDEST in the same section. Dynamic jumps are left unresolved. Raw mode skips jump analysis.
+
+Omit the path or use `-` to read hex from stdin.
+
+```bash
+$ echo 6003565b00 | scent --decorated
+.runtime:
+  0000: 60 PUSH1 0x03       ; → loc_0003
+  0002: 56 JUMP
+loc_0003:
+  0003: 5b JUMPDEST
+  0004: 00 STOP
+```
+
+`--selectors` enables `--decorated` automatically.
 Function selectors need to be provided via a JSON file (generated from [sift](https://github.com/synthlike/sift)), as shown below:
 
 ```bash
-$ scent contract.bin --decorated --selectors selectors.json
+$ scent contract.bin --selectors selectors.json
 
 ; ...
   001f: 63 PUSH4 0x20965255 ; getValue()
   0024: 14 EQ
-  0025: 61 PUSH2 0x0059
+  0025: 61 PUSH2 0x0059     ; → 0x20965255
   0028: 57 JUMPI
   0029: 80 DUP1
   002a: 63 PUSH4 0x3bfd7fd3 ; incrementValue()
   002f: 14 EQ
-  0030: 61 PUSH2 0x0077
+  0030: 61 PUSH2 0x0077     ; → 0x3bfd7fd3
   0033: 57 JUMPI
   0034: 80 DUP1
 ; ...
 0x20965255: ; getValue()
   0059: 5b JUMPDEST
   005a: 61 PUSH2 0x0061
-  005d: 61 PUSH2 0x00c5
+  005d: 61 PUSH2 0x00c5     ; → loc_00c5
   0060: 56 JUMP
   0061: 5b JUMPDEST
 ; ...
@@ -116,7 +130,7 @@ $ scent contract.bin --decorated --selectors selectors.json
 0x3bfd7fd3: ; incrementValue()
   0077: 5b JUMPDEST
   0078: 61 PUSH2 0x007f
-  007b: 61 PUSH2 0x00cd
+  007b: 61 PUSH2 0x00cd     ; → loc_00cd
   007e: 56 JUMP
   007f: 5b JUMPDEST
   0080: 00 STOP

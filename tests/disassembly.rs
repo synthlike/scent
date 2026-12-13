@@ -27,3 +27,33 @@ fn short_inputs_without_metadata() {
     assert_eq!(render("", false), "");
     assert_eq!(render("61ff", false), ".runtime:\n  0000: 61 PUSH2 0xff");
 }
+
+fn decorated(code: &str, raw: bool) -> String {
+    let program = Program::load(&hex::decode(code).unwrap(), raw, false);
+    View::from_program(&program, true, [(0x11223344, "foo()".into())].into()).to_string()
+}
+
+#[test]
+fn direct_jumps_share_labels_and_respect_sections() {
+    let output = decorated("6003575b5f56f3fe6311223344146009575b00", false);
+    assert!(output.contains("→ loc_0003\n"));
+    assert!(output.contains("loc_0003:\n  0003: 5b JUMPDEST"));
+    assert!(output.contains("→ 0x11223344\n"));
+    assert!(output.contains("0x11223344: ; foo()"));
+    let backward = decorated("5b5f57600056", false);
+    assert_eq!(backward.matches("→ loc_0000").count(), 2);
+    assert_eq!(backward.matches("loc_0000:").count(), 1);
+}
+
+#[test]
+fn skip_dynamic_invalid_and_raw_references() {
+    for code in [
+        "605b600156",
+        "5b8056",
+        "5b600156",
+        "5b6801000000000000000056",
+    ] {
+        assert!(!decorated(code, false).contains("→"));
+    }
+    assert!(!decorated("6003565b00", true).contains("loc_"));
+}

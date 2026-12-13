@@ -1,6 +1,6 @@
 use std::{collections::HashMap, fmt};
 
-use crate::{loader::Program, loader::SectionKind, parser::Instruction};
+use crate::{blocks::static_jumps, loader::Program, loader::SectionKind, parser::Instruction};
 
 pub struct View {
     pub lines: Vec<Line>,
@@ -54,31 +54,41 @@ impl View {
             }
 
             if let Some(instructions) = &section.instructions {
-                for instruction in instructions {
-                    let mut comment = None;
-
-                    if decorated && !instruction.data.is_empty() {
-                        comment = decorate_push_data(&instruction.data, &selectors)
+                let mut labels = HashMap::new();
+                let mut references = HashMap::new();
+                if matches!(section.kind, SectionKind::Runtime) {
+                    for entry in &program.entrypoints {
+                        let value = u32::from_be_bytes(entry.selector);
+                        let signature = decorated.then(|| selectors.get(&value).cloned()).flatten();
+                        labels
+                            .entry(entry.offset)
+                            .or_insert((format!("0x{value:08x}"), signature));
                     }
+                }
+                if decorated && !matches!(section.kind, SectionKind::Raw) {
+                    for (source, target) in static_jumps(instructions) {
+                        let (name, _) = labels
+                            .entry(target)
+                            .or_insert_with(|| (format!("loc_{target:04x}"), None));
+                        references.insert(source, format!("→ {name}"));
+                    }
+                }
 
-                    // JUMPDEST
+                for instruction in instructions {
+                    let comment = if decorated {
+                        references
+                            .remove(&instruction.offset)
+                            .or_else(|| decorate_push_data(&instruction.data, &selectors))
+                    } else {
+                        None
+                    };
+
                     if instruction.opcode == 0x5b {
-                        if let Some(entry) = program
-                            .entrypoints
-                            .iter()
-                            .find(|f| return instruction.offset == f.offset)
-                        {
-                            let data = entry.selector;
-                            let val = u32::from_be_bytes([data[0], data[1], data[2], data[3]]);
-
+                        if let Some((name, signature)) = labels.remove(&instruction.offset) {
                             lines.push(Line {
                                 offset: section.start_pc + instruction.offset,
-                                kind: LineKind::Label(format!("0x{}", hex::encode(entry.selector))),
-                                comment: if decorated {
-                                    selectors.get(&val).cloned()
-                                } else {
-                                    None
-                                },
+                                kind: LineKind::Label(name),
+                                comment: signature,
                             });
                         }
                     }

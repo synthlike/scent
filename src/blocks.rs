@@ -21,6 +21,23 @@ pub fn basic_blocks(mut code: &[Instruction]) -> impl Iterator<Item = &[Instruct
     })
 }
 
+/// Yield (push offset, destination) for direct jumps within one section.
+pub fn static_jumps(code: &[Instruction]) -> impl Iterator<Item = (usize, usize)> + '_ {
+    basic_blocks(code).filter_map(|block| {
+        let [.., push, jump] = block else { return None };
+        if !matches!(jump.opcode, 0x56 | 0x57) || !matches!(push.opcode, 0x5f..=0x7f) {
+            return None;
+        }
+        let target = push.data.iter().try_fold(0usize, |n, &byte| {
+            n.checked_mul(256)?.checked_add(byte as usize)
+        })?;
+        let index = code
+            .binary_search_by_key(&target, |inst| inst.offset)
+            .ok()?;
+        (code[index].opcode == 0x5b).then_some((push.offset, target))
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
