@@ -4,19 +4,21 @@ use clap::Parser;
 use scent::{loader::Program, selectors::load_selectors, view::View};
 
 #[derive(Parser)]
+#[command(version, about = "Disassemble hex-encoded EVM bytecode")]
 struct Cli {
+    /// Hex file to read (omit or use - for stdin)
     #[arg(value_name = "PATH")]
     path: Option<PathBuf>,
 
-    /// Raw bytecode input
+    /// Skip section detection and control flow analysis
     #[arg(long)]
     raw: bool,
 
-    /// Runtime bytecode input
+    /// Treat input as runtime code and still detect metadata
     #[arg(long)]
     runtime: bool,
 
-    /// Decorate push data and labels
+    /// Annotate jumps, selector checks and printable PUSH data
     #[arg(long)]
     decorated: bool,
 
