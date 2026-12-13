@@ -102,3 +102,28 @@ fn internal_calls_require_a_distinct_valid_continuation() {
         assert!(!decorated(other, false).contains("call →"));
     }
 }
+
+#[test]
+fn track_selector_across_dispatcher_fallthrough() {
+    let code = "5f3560e01c806311223344146017578063aabbccdd14005b00";
+    let output = decorated(code, false);
+    assert!(output.contains("; msg.sig\n"));
+    assert!(output.contains("; msg.sig == foo.selector\n"));
+    assert!(output.contains("; msg.sig == 0xaabbccdd\n"));
+    assert!(!decorated(code, true).contains("msg.sig"));
+    assert!(!render(code, false).contains("msg.sig"));
+}
+
+#[test]
+fn reject_unrelated_shifts_and_ambiguous_stack_state() {
+    for code in [
+        "60013560e01c",
+        "5f3560df1c",
+        "5f60e01c",
+        "3560e01c",
+        "5f355b60e01c",
+        "5f350060e01c",
+    ] {
+        assert!(!decorated(code, false).contains("msg.sig"), "{code}");
+    }
+}

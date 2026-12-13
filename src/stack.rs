@@ -5,6 +5,9 @@ pub enum Value {
     Unknown,
     Constant([u8; 32]),
     CalldataSize,
+    CalldataWordZero,
+    Selector,
+    SelectorEquals(u32),
     CallValue,
 }
 
@@ -71,6 +74,14 @@ impl Stack {
                 self.pop();
                 return;
             }
+            0x35 => match self.pop().as_usize() {
+                Some(0) => CalldataWordZero,
+                _ => Unknown,
+            },
+            0x1c => match (self.pop().as_usize(), self.pop()) {
+                (Some(224), CalldataWordZero) => Selector,
+                _ => Unknown,
+            },
             0x34 => CallValue,
             0x36 => CalldataSize,
             0x01 | 0x03 | 0x10 | 0x11 | 0x14 | 0x16..=0x18 => binary(op, self.pop(), self.pop()),
@@ -92,6 +103,14 @@ impl Stack {
 }
 
 fn binary(op: u8, top: Value, next: Value) -> Value {
+    if op == 0x14 && (top == Value::Selector || next == Value::Selector) {
+        let other = if top == Value::Selector { next } else { top };
+        return other
+            .as_usize()
+            .and_then(|n| u32::try_from(n).ok())
+            .map(Value::SelectorEquals)
+            .unwrap_or(Value::Unknown);
+    }
     let (Value::Constant(a), Value::Constant(b)) = (top, next) else {
         return Value::Unknown;
     };

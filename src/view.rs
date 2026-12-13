@@ -5,6 +5,7 @@ use crate::{
     loader::Program,
     loader::SectionKind,
     parser::Instruction,
+    stack::{Stack, Value},
 };
 
 pub struct View {
@@ -91,7 +92,21 @@ impl View {
                             calls.insert(pair[0].instructions.last().unwrap().offset, (push, ret));
                         }
                     }
+                    let mut stack = Stack::default();
                     for (i, block) in graph.into_iter().enumerate() {
+                        // Only carry values through unambiguous fallthroughs.
+                        if block.instructions[0].opcode == 0x5b {
+                            stack = Stack::default();
+                        }
+                        for inst in block.instructions {
+                            stack.step(inst);
+                            if let Some(note) = selector_note(inst, stack.peek(0), &selectors) {
+                                references.insert(inst.offset, note);
+                            }
+                        }
+                        if block.fallthrough.is_none() {
+                            stack = Stack::default();
+                        }
                         if i > 0 {
                             starts.push(block.instructions[0].offset);
                         }
@@ -175,6 +190,29 @@ impl View {
         }
 
         Self { lines }
+    }
+}
+
+fn selector_note(
+    inst: &Instruction,
+    value: Value,
+    selectors: &HashMap<u32, String>,
+) -> Option<String> {
+    match (inst.opcode, value) {
+        (0x1c, Value::Selector) => Some("msg.sig".into()),
+        (0x14, Value::SelectorEquals(id)) => {
+            let name = selectors.get(&id).map_or_else(
+                || format!("0x{id:08x}"),
+                |signature| {
+                    let name = signature
+                        .split_once('(')
+                        .map_or(signature.as_str(), |(name, _)| name);
+                    format!("{name}.selector")
+                },
+            );
+            Some(format!("msg.sig == {name}"))
+        }
+        _ => None,
     }
 }
 

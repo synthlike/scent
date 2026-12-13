@@ -91,6 +91,8 @@ Additionally, the `--raw` flag can be passed to disable all analysis, or `--runt
 
 The call heuristic recognizes two consecutive pushes followed by JUMP when the first push points to the JUMPDEST immediately after the jump and the second points to a different JUMPDEST. Targets whose first block halts execution are excluded. Return labels indicate likely continuations. The analysis does not verify that the callee returns. Raw mode skips jump analysis.
 
+Decorated output marks `CALLDATALOAD(0) >> 224` as `msg.sig` and annotates equality checks against constant selectors. The stack analysis follows conditional fallthroughs and resets at jump destinations.
+
 Omit the path or use `-` to read hex from stdin.
 
 ```bash
@@ -111,16 +113,22 @@ Function selectors need to be provided via a JSON file (generated from [sift](ht
 $ scent contract.bin --selectors selectors.json
 
 ; ...
+  0019: 5f PUSH0
+  001a: 35 CALLDATALOAD
+  001b: 60 PUSH1 0xe0
+  001d: 1c SHR              ; msg.sig
+  001e: 80 DUP1
   001f: 63 PUSH4 0x20965255 ; getValue()
-  0024: 14 EQ
+  0024: 14 EQ               ; msg.sig == getValue.selector
   0025: 61 PUSH2 0x0059     ; → 0x20965255
   0028: 57 JUMPI
 
   0029: 80 DUP1
   002a: 63 PUSH4 0x3bfd7fd3 ; incrementValue()
-  002f: 14 EQ
+  002f: 14 EQ               ; msg.sig == incrementValue.selector
   0030: 61 PUSH2 0x0077     ; → 0x3bfd7fd3
   0033: 57 JUMPI
+
   0034: 80 DUP1
 ; ...
 
